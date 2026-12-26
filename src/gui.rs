@@ -1277,16 +1277,12 @@ impl App {
         egui::Modal::new(egui::Id::unique("confirm")).show(ctx, |ui| {
             ui.set_max_width(560.0);
             let size = view::size(total, self.units);
+            let n = ids.len();
+            let s = if n == 1 { "" } else { "s" };
             let (title, color) = if *trash {
-                (
-                    format!("Move {} items to the trash? ({size})", ids.len()),
-                    WARN,
-                )
+                (format!("Move {n} item{s} to the trash? ({size})"), WARN)
             } else {
-                (
-                    format!("Delete {} items for good? ({size})", ids.len()),
-                    BAD,
-                )
+                (format!("Delete {n} item{s} for good? ({size})"), BAD)
             };
             ui.heading(RichText::new(title).color(color));
             for &i in ids.iter().take(10) {
