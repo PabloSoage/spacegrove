@@ -238,6 +238,20 @@ mod tests {
     }
 
     /// Only `check` runs on paths that matter: it never deletes, so a mistake costs nothing.
+    /// Leaves a small file in the trash of whoever runs it; the CI does.
+    #[test]
+    #[ignore]
+    fn moves_to_the_trash() {
+        let dir = std::env::temp_dir().join(format!("spacegrove-trash-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("folder ñ")).unwrap();
+        std::fs::write(dir.join("folder ñ/inside"), "x").unwrap();
+        std::fs::write(dir.join("stays"), "x").unwrap();
+        trash(&dir.join("folder ñ")).unwrap();
+        assert!(!dir.join("folder ñ").exists() && dir.join("stays").exists());
+        assert!(trash(&dir.join("folder ñ")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn refuses_dangerous_paths() {
         assert!(check(Path::new("relative")).is_err());

@@ -25,6 +25,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all-targets
+      - run: cargo test --lib trash -- --ignored
       - run: cargo test --no-default-features
 
   # The raw readers against the folder walk and du, on real file systems in loop devices.
