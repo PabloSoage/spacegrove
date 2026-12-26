@@ -13,8 +13,9 @@ function Export-List($folder, $method) {
     $out = Join-Path $work "$method.csv"
     & $bin export $folder -o $out --method $method --sort path --utc 2>&1 | Select-Object -Last 1 | Out-Host
     if ($LASTEXITCODE) { throw "export --method $method failed" }
-    # Not the header: it has the drive, whose free space changes.
-    Get-Content $out | Select-Object -Skip 1
+    # Not the header: it has the drive, whose free space changes. Not the space on disk either:
+    # only the MFT knows about alternate streams, and the whole truth about CompactOS files.
+    Get-Content $out | Select-Object -Skip 1 | ForEach-Object { $_ -replace '^("(?:[^"]|"")*",\d+),\d+', '$1' }
 }
 
 function Compare-Readers($name, $folder, $allowed) {
@@ -61,12 +62,20 @@ try {
     Start-Sleep 2
 
     Compare-Readers 'test folder' $t 0
+    foreach ($x in @(
+            @('a\random.bin', 5001216), @('a\b\size1.bin', 0), @('a\b\size600.bin', 0), @('a\b\size4096.bin', 4096),
+            @('a\b\size4097.bin', 8192), @('a\sparse.bin', 0), @('a\b\c\streams.txt', 40960), @('links\one', 0))) {
+        $line = Get-Content (Join-Path $work 'raw.csv') | Where-Object { $_.Contains("\tree\$($x[0])`"") }
+        $got = [long]($line -replace '^"[^"]*",\d+,(\d+),.*', '$1')
+        # Later names of a hard link keep the size with a zero in front.
+        if ($x[0] -eq 'links\one') { $ok = $line -match '^"[^"]*",\d+,0\d+,' } else { $ok = $got -eq $x[1] }
+        "$($x[0]): $got on disk $(if ($ok) { 'ok' } else { "instead of $($x[1])"; $fails++ })"
+    }
     # Live folders: something may change between both readings.
     Compare-Readers 'Program Files' $env:ProgramFiles 50
     Compare-Readers 'Windows' $env:windir 1000
 
     & $bin tree "$($env:SystemDrive)\" -d 0 --method raw | Select-Object -Last 1
-    & $bin tree "$($env:SystemDrive)\" -d 0 --method walk | Select-Object -Last 1
 } finally {
     Remove-Item -Recurse -Force $work
 }

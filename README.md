@@ -49,6 +49,7 @@ Written in Rust, for Linux, Windows and macOS. One engine, four front ends:
 | Ryzen 9 9950X3D, NVMe, Windows 11 | 598,000 files on NTFS, as a normal user: scan | **0.65 s** | |
 | | the same, with the CSV written | **2.0-2.4 s** | 2.9-3.7 s |
 | The same PC, WSL 2 | 2.6 million files and folders on ext4 | **0.9 s** | |
+| GitHub's Windows runner | 1.26 million files, the whole of `C:`, as administrator: MFT | **4.8 s** (listing folders: 191 s) | |
 | NAS, 4 cores, hard disks | 792,000 files, 10 TB on btrfs, as root | **0.8 s** (3.7 s the first time) | |
 
 Measured with the files' metadata already in memory, except where it says otherwise; the first
@@ -101,6 +102,8 @@ What the numbers mean:
 
 - **On disk** is the space really used: clusters, compression, sparse files, and on btrfs the
   compressed size. **Size** is the length of the contents.
+- On NTFS the direct reader also counts alternate streams, and what files packed by Windows
+  (CompactOS) really take. Without it, Windows does not always tell.
 - A file with several hard links is counted once on disk, at its first path; the other names
   are marked. The same goes for btrfs blocks shared by snapshots and reflink copies.
 - Symbolic links and junctions are never followed, and other mounted file systems are not

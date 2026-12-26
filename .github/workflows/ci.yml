@@ -45,6 +45,24 @@ jobs:
           name: spacegrove-x86_64-linux-musl-headless
           path: target/x86_64-unknown-linux-musl/release/spacegrove
 
+  # On an old system, so that the binary runs on newer ones too.
+  linux-packages:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: cargo install cargo-deb --locked
+      - run: cargo deb --no-build
+      - run: sudo apt-get install -y ./target/debian/*.deb && spacegrove tree /usr -d 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spacegrove-x86_64-linux-gnu
+          path: |
+            target/release/spacegrove
+            target/debian/*.deb
+
   # As administrator, which is what the runners are: the MFT against the folder walk.
   mft:
     runs-on: windows-latest

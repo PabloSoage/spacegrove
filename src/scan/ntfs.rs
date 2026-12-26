@@ -377,9 +377,14 @@ fn parse(rec: &[u8], n: u32, out: &mut Rec, part: &mut Part, name: &mut Vec<u8>)
                 }
             }
             REPARSE_POINT => {
+                let tag = u32_at(a.content(), 0);
                 // "Name surrogate" tags: symbolic links, junctions and mount points.
-                if u32_at(a.content(), 0) & 0x2000_0000 != 0 {
+                if tag & 0x2000_0000 != 0 {
                     r.flags |= LINK;
+                }
+                // Files packed by Windows (CompactOS): it hides from programs how they are kept.
+                if tag == 0x8000_0017 {
+                    r.attrs &= !(attr::SPARSE | attr::REPARSE);
                 }
             }
             _ if a.nonresident() => part.metadata += a.sizes().map_or(0, |s| s.1),
