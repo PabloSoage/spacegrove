@@ -66,7 +66,7 @@ Prebuilt binaries are on the [releases page](https://github.com/PabloSoage/space
 |---|---|
 | `spacegrove-*-x86_64-windows.exe` | Windows 10/11, all four front ends |
 | `spacegrove_*_amd64.deb` | Debian / Ubuntu package (binary, desktop entry, systemd unit, polkit policy) |
-| `spacegrove-*-x86_64-linux-gnu` | Linux, all four front ends (needs a recent glibc) |
+| `spacegrove-*-x86_64-linux-gnu` | Linux, all four front ends (glibc 2.35+: Ubuntu 22.04, Debian 12 and later) |
 | `spacegrove-*-x86_64-linux-musl-headless` | Linux, static, terminal + web only: runs on any distribution or NAS |
 | `spacegrove-*-macos-universal` | macOS, Apple silicon and Intel, all four front ends |
 
