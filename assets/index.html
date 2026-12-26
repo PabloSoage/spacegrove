@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpaceGrove</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='9' height='16' rx='2' fill='%232dd4bf'/><rect x='10' width='6' height='9' rx='2' fill='%23e86a4a'/><rect x='10' y='10' width='6' height='6' rx='2' fill='%23ecb23c'/></svg>">
+<style>
+:root { color-scheme: light dark;
+  --bg: #f6f8fa; --panel: #fff; --line: #d8dee4; --text: #1f2328; --dim: #656d76;
+  --accent: #0f9d8a; --bar: #b9e6df; --hover: #eef2f5; --selected: #d5efeb; --bad: #cf222e; }
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0d1117; --panel: #161b22; --line: #30363d; --text: #e6edf3; --dim: #8b949e;
+  --accent: #2dd4bf; --bar: #17564f; --hover: #1d2430; --selected: #173a3a; --bad: #f85149; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif;
+  display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+h1 { font-size: 17px; margin: 0; color: var(--accent); }
+button, select, input { font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; } button:hover { border-color: var(--accent); }
+button.main { background: var(--accent); color: #04211d; border-color: transparent; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dim { color: var(--dim); } .bad { color: var(--bad); }
+#volume { display: flex; align-items: center; gap: 8px; }
+.meter { width: 120px; height: 9px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); }
+main { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 10px 14px;
+  grid-template: minmax(0, 1.25fr) minmax(0, 1fr) / minmax(0, 1fr) 330px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#mapbox { grid-column: 1 / -1; }
+.head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px;
+  border-bottom: 1px solid var(--line); min-height: 42px; }
+.tabs button { border: 0; background: none; padding: 4px 8px; color: var(--dim); }
+.tabs button[aria-selected=true] { color: var(--accent); font-weight: 600; box-shadow: 0 2px var(--accent); border-radius: 0; }
+#q { flex: 1; min-width: 160px; }
+.scroll { overflow: auto; flex: 1; min-height: 0; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600;
+  padding: 5px 8px; white-space: nowrap; z-index: 1; box-shadow: 0 1px var(--line); }
+th[data-sort] { cursor: pointer; } th[data-sort]:hover { color: var(--accent); }
+td { padding: 2px 8px; white-space: nowrap; }
+td.n, th.n { text-align: right; }
+td.name { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; min-width: 200px; }
+tr:hover td { background: var(--hover); } tr.on td { background: var(--selected); }
+tbody tr { cursor: default; }
+.tw { display: inline-block; width: 18px; text-align: center; color: var(--dim); cursor: pointer; }
+.pct { position: relative; width: 92px; min-width: 92px; text-align: right; }
+.pct i { position: absolute; inset: 3px auto 3px 4px; background: var(--bar); border-radius: 3px; }
+.pct span { position: relative; }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; }
+.dir { font-weight: 600; }
+.del { padding: 0 6px; visibility: hidden; color: var(--bad); }
+tr:hover .del, .del:focus { visibility: visible; }
+#map { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#map img { position: absolute; inset: 0; width: 100%; height: 100%; }
+#labels span { position: absolute; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 14px;
+  color: #fff; padding: 0 4px; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+#hover { position: absolute; border: 2px solid #fff; pointer-events: none; display: none; }
+#tip { position: fixed; z-index: 9; pointer-events: none; display: none; max-width: min(520px, 90vw);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px;
+  overflow-wrap: anywhere; box-shadow: 0 4px 14px #0006; }
+#crumbs button { border: 0; background: none; padding: 1px 4px; }
+#wait { position: fixed; inset: 0; display: none; place-items: center; background: #0007; z-index: 20; }
+#wait > div { background: var(--panel); border-radius: 10px; padding: 22px 30px; text-align: center; min-width: 300px; }
+#wait .meter { width: 100%; margin: 12px 0; }
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  main { display: flex; flex-direction: column; }
+  #list { height: 62vh; } #typebox { height: 40vh; order: 3; } #mapbox { height: 46vh; }
+  .wide { display: none; } td.name { min-width: 130px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>SpaceGrove</h1>
+  <select id="roots" aria-label="Folder"></select>
+  <button class="main" id="scan">Scan</button>
+  <span id="volume"></span>
+  <span id="summary" class="dim"></span>
+  <span id="message" class="bad" role="status"></span>
+</header>
+<main>
+  <section id="list">
+    <div class="head">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="tree" aria-selected="true">Tree</button>
+        <button role="tab" data-tab="files" aria-selected="false">Files</button>
+        <button role="tab" data-tab="dups" aria-selected="false">Duplicates</button>
+      </div>
+      <input id="q" type="search" placeholder="*.iso|*.zip  >=500m  <2020/01/01  =folder  !*.log" aria-label="Search" hidden>
+      <select id="by" aria-label="Same" hidden>
+        <option value="date">same name, size and date</option>
+        <option value="name">same name and size</option>
+        <option value="content">same contents (reads the files)</option>
+      </select>
+      <span id="count" class="dim"></span>
+      <button id="csv" style="margin-left:auto">CSV</button>
+    </div>
+    <div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  </section>
+  <section id="typebox">
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>Type</th><th class="n">Of total</th><th class="n">On disk</th><th class="n">Files</th></tr></thead>
+      <tbody id="types"></tbody></table></div>
+  </section>
+  <section id="mapbox">
+    <div class="head"><span id="crumbs"></span><span class="dim wide">click: find in the tree, double click: zoom in</span></div>
+    <div id="map"><img alt="Treemap" id="img"><div id="labels"></div><div id="hover"></div></div>
+  </section>
+</main>
+<div id="tip"></div>
+<div id="wait"><div><b id="wtitle">Scanning...</b><div id="wtext" class="dim"></div>
+  <div class="meter"><i id="wbar"></i></div><button id="cancel">Cancel</button></div></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let token = "";
+{ // http://host/#token=... keeps the token out of the server's logs.
+  const m = location.hash.match(/token=([^&]+)/);
+  if (m) { sessionStorage.setItem("token", decodeURIComponent(m[1])); history.replaceState(null, "", location.pathname); }
+  token = sessionStorage.getItem("token") || "";
+}
+const st = { tab: "tree", sort: "allocated", reverse: false, open: new Map(), selected: null, zoom: 0, data: -1, del: false, cells: [], root: null };
+
+async function api(path, params = {}, body) {
+  const u = new URL(path, location.href);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const o = { headers: { "X-SpaceGrove": "1" } };
+  if (token) o.headers.Authorization = "Bearer " + token;
+  if (body) { o.method = "POST"; o.body = JSON.stringify(body); o.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(u, o);
+  if (r.status === 401) {
+    const t = prompt("Token");
+    if (!t) throw new Error("token required");
+    sessionStorage.setItem("token", token = t);
+    return api(path, params, body);
+  }
+  if (!r.ok) throw new Error(await r.text());
+  return r;
+}
+const get = async (p, q) => (await api(p, q)).json();
+const say = e => { $("message").textContent = e ? (e.message || e) : ""; };
+const guard = f => async (...a) => { try { say(); await f(...a); } catch (e) { say(e); } };
+
+function size(v) {
+  if (v < 1024) return v + " B";
+  let i = -1; do { v /= 1024; i++; } while (v >= 999.95 && i < 4);
+  return v.toFixed(1) + " " + ["KB", "MB", "GB", "TB", "PB"][i];
+}
+const num = v => v.toLocaleString("en-US");
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids); return e;
+}
+const percent = p => el("td", { className: "pct" }, el("i", { style: `width:${Math.max(0, Math.min(100, p)) * 0.84}px` }), el("span", {}, p.toFixed(1) + " %"));
+const NOTE = { h: "hard link", l: "link", m: "other file system", x: "not readable", s: "shared blocks" };
+
+function name(it, depth) {
+  const td = el("td", { className: "name", title: it.path || it.name });
+  td.style.paddingLeft = 8 + depth * 16 + "px";
+  if (st.tab === "tree") {
+    const t = el("span", { className: "tw" }, it.open ? (st.open.has(it.id) ? "▾" : "▸") : "");
+    if (it.open) t.onclick = e => { e.stopPropagation(); toggle(it.id); };
+    td.append(t);
+  }
+  td.append(el("span", { className: it.dir ? "dir" : "" }, it.name));
+  const n = [...it.flags].map(f => NOTE[f]).join(", ");
+  if (n) td.append(el("span", { className: "dim" }, ` (${n})`));
+  if (st.del && it.id !== 0) td.append(" ", el("button", { className: "del", title: "Delete for good", onclick: e => { e.stopPropagation(); remove(it); } }, "✕"));
+  return td;
+}
+function row(it, depth) {
+  const tr = el("tr", {}, name(it, depth));
+  tr.dataset.id = it.id;
+  if (it.id === st.selected) tr.className = "on";
+  if (st.tab === "tree") tr.append(percent(it.percent));
+  tr.append(el("td", { className: "n" }, size(it.alloc)), el("td", { className: "n wide" }, size(it.size)));
+  if (st.tab === "tree") tr.append(el("td", { className: "n wide" }, it.dir ? num(it.files) : ""));
+  tr.append(el("td", { className: "dim wide" }, it.time.slice(0, 16)));
+  if (st.tab !== "tree") tr.append(el("td", { className: "dim wide", title: it.path }, it.path.slice(0, -it.name.length).slice(-70)));
+  tr.onclick = () => { st.selected = it.id; mark(); };
+  tr.ondblclick = () => st.tab === "tree" && it.open ? toggle(it.id) : reveal(it.id);
+  return tr;
+}
+function mark() {
+  for (const r of $("tbody").rows) r.classList.toggle("on", +r.dataset.id === st.selected && r.dataset.id !== undefined);
+}
+function head(cols) {
+  $("thead").replaceChildren(el("tr", {}, ...cols.map(([t, sort, cls]) => {
+    const th = el("th", { className: cls || "" }, t + (sort && sort === st.sort ? (st.reverse ? " ▴" : " ▾") : ""));
+    if (sort) { th.dataset.sort = sort; th.onclick = guard(async () => {
+      st.reverse = st.sort === sort && !st.reverse; st.sort = sort; await reload(); }); }
+    return th;
+  })));
+}
+const order = () => ({ sort: st.sort, reverse: st.reverse });
+const kids = id => get("/api/children", { id, ...order() });
+
+async function reload() {
+  for (const id of [...st.open.keys()]) st.open.set(id, await kids(id));
+  await draw();
+}
+const toggle = guard(async id => {
+  st.open.has(id) ? st.open.delete(id) : st.open.set(id, await kids(id));
+  drawTree();
+});
+function drawTree() {
+  head([["Name", "name"], ["Of parent"], ["On disk", "allocated", "n"], ["Size", "size", "n wide"], ["Files", "files", "n wide"], ["Modified", "modified", "wide"]]);
+  const out = document.createDocumentFragment();
+  const add = (it, depth) => {
+    out.append(row(it, depth));
+    const k = st.open.get(it.id);
+    if (!k) return;
+    k.items.forEach(c => add(c, depth + 1));
+    if (k.total > k.items.length) out.append(el("tr", {}, el("td", { className: "name dim", style: `padding-left:${40 + depth * 16}px` }, `... and ${num(k.total - k.items.length)} more`)));
+  };
+  if (st.root) add(st.root, 0);
+  $("tbody").replaceChildren(out);
+  $("count").textContent = "";
+}
+async function draw() {
+  $("q").hidden = st.tab !== "files"; $("by").hidden = st.tab !== "dups";
+  if (st.tab === "tree") return drawTree();
+  if (st.tab === "files") {
+    const r = await get("/api/files", { q: $("q").value, ...order() });
+    head([["Name", "name"], ["On disk", "allocated", "n"], ["Size", "size", "n wide"], ["Modified", "modified", "wide"], ["Folder", "path", "wide"]]);
+    $("tbody").replaceChildren(...r.items.map(i => row(i, 0)));
+    $("count").textContent = num(r.total) + " items" + (r.total > r.items.length ? `, first ${num(r.items.length)}` : "");
+    return;
+  }
+  $("count").textContent = "searching...";
+  const r = await get("/api/dups", { by: $("by").value });
+  if (st.tab !== "dups") return;
+  head([["Name"], ["On disk", null, "n"], ["Size", null, "n wide"], ["Modified", null, "wide"], ["Folder", null, "wide"]]);
+  $("tbody").replaceChildren(...r.groups.flatMap(g => [
+    el("tr", {}, el("td", { colSpan: 5 }, el("b", {}, `${size(g.waste)} wasted, ${g.items.length} copies`))),
+    ...g.items.map(i => row(i, 1))]));
+  $("count").textContent = `${num(r.total)} groups over 1 MB, ${size(r.waste)} wasted`;
+}
+const reveal = guard(async id => {
+  // Opens the folders above: the treemap's path says which.
+  const { path } = await get("/api/treemap", { id, w: 16, h: 16 });
+  for (const p of path.slice(0, -1)) if (!st.open.has(p.id)) st.open.set(p.id, await kids(p.id));
+  st.selected = id; setTab("tree");
+  await draw();
+  document.querySelector("#tbody tr.on")?.scrollIntoView({ block: "center" });
+});
+const remove = guard(async it => {
+  const path = it.path || (await get("/api/treemap", { id: it.id, w: 16, h: 16 })).path.map(p => p.name).reduce((a, b) => a.endsWith("/") || a.endsWith("\\") ? a + b : a + (a.includes("\\") ? "\\" : "/") + b);
+  if (!confirm(`Delete for good, without trash?\n\n${path}\n${size(it.alloc)}`)) return;
+  await api("/api/delete", {}, { id: it.id, path });
+  await poll();
+});
+
+async function drawTypes() {
+  const v = await get("/api/types");
+  $("types").replaceChildren(...v.map(t => {
+    const tr = el("tr", {}, el("td", {}, el("span", { className: "dot", style: "background:" + t.color })),
+      el("td", { className: "name", style: "min-width:60px" }, t.ext ? "." + t.ext : "(none)"), percent(t.percent),
+      el("td", { className: "n" }, size(t.alloc)), el("td", { className: "n" }, num(t.files)));
+    tr.onclick = guard(async () => { $("q").value = t.query; setTab("files"); await draw(); });
+    return tr;
+  }));
+}
+let picture;
+async function drawMap() {
+  const box = $("map").getBoundingClientRect(), k = devicePixelRatio || 1;
+  const w = Math.min(8192, Math.round(box.width * k)), h = Math.min(8192, Math.round(box.height * k));
+  if (w < 16 || h < 16) return;
+  const q = { id: st.zoom, w, h, header: 15 * k };
+  const [m, img] = await Promise.all([get("/api/treemap", q), api("/api/treemap.png", q).then(r => r.blob())]);
+  if (picture) URL.revokeObjectURL(picture);
+  $("img").src = picture = URL.createObjectURL(img);
+  st.cells = m.cells.map(([id, x, y, w, h, depth, leaf, name, alloc]) => ({ id, x: x / k, y: y / k, w: w / k, h: h / k, depth, leaf, name, alloc }));
+  $("labels").replaceChildren(...st.cells.filter(c => c.depth && c.w > 42 && c.h > (c.leaf ? 15 : 37)).slice(0, 1500).map(c => {
+    const s = el("span", {}, c.name + "  " + size(c.alloc));
+    s.style.cssText = `left:${c.x + 1}px;top:${c.y + 1}px;width:${c.w - 2}px;height:14px`;
+    return s;
+  }));
+  $("crumbs").replaceChildren(...m.path.map(p => el("button", { onclick: () => zoom(p.id) }, p.name || "All")));
+}
+const zoom = guard(async id => { st.zoom = id; $("hover").style.display = "none"; await drawMap(); });
+function under(e) {
+  const b = $("map").getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+  let best = null;
+  for (const c of st.cells) if (c.depth && x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h && (!best || c.depth > best.depth)) best = c;
+  return best;
+}
+$("map").onmousemove = e => {
+  const c = under(e), t = $("tip"), h = $("hover");
+  t.style.display = h.style.display = c ? "block" : "none";
+  if (!c) return;
+  h.style.cssText = `display:block;left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px`;
+  t.textContent = `${c.name}  ${size(c.alloc)}`;
+  t.style.left = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8) + "px";
+  t.style.top = (e.clientY + 18 + t.offsetHeight > innerHeight ? e.clientY - t.offsetHeight - 10 : e.clientY + 18) + "px";
+};
+$("map").onmouseleave = () => { $("tip").style.display = $("hover").style.display = "none"; };
+$("map").onclick = e => { const c = under(e); if (c) reveal(c.id); };
+$("map").ondblclick = e => {
+  const c = under(e); if (!c) return;
+  const top = st.cells.find(t => t.depth === 1 && e.clientX - $("map").getBoundingClientRect().left >= t.x && c.x >= t.x - .5 && c.y >= t.y - .5 && c.x + c.w <= t.x + t.w + .5 && c.y + c.h <= t.y + t.h + .5);
+  if (top && !top.leaf) zoom(top.id);
+};
+
+function setTab(t) {
+  st.tab = t;
+  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+}
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = guard(async () => { setTab(b.dataset.tab); await draw(); }));
+let typing;
+$("q").oninput = () => { clearTimeout(typing); typing = setTimeout(guard(draw), 200); };
+$("by").onchange = guard(draw);
+$("scan").onclick = guard(async () => { await api("/api/scan", {}, { path: $("roots").value }); await poll(); });
+$("cancel").onclick = guard(() => api("/api/cancel", {}, {}));
+$("csv").onclick = guard(async () => {
+  const b = await (await api("/api/export.csv", { q: st.tab === "files" ? $("q").value : "" })).blob();
+  const a = el("a", { href: URL.createObjectURL(b), download: "spacegrove.csv" }); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+});
+$("roots").onchange = () => volume();
+let roots = [];
+function volume() {
+  const v = roots.find(r => r.path === $("roots").value)?.volume;
+  $("volume").replaceChildren(...(v && v.total ? [el("div", { className: "meter" }, el("i", { style: `width:${100 * v.used / v.total}%` })),
+    `${size(v.used)} used of ${size(v.total)}, ${size(v.free)} free`] : []));
+}
+let timer;
+const poll = guard(async () => {
+  clearTimeout(timer);
+  const s = await get("/api/status");
+  st.del = s.allow_delete;
+  if (roots.length !== s.roots.length) $("roots").replaceChildren(...s.roots.map(r => el("option", {}, r.path)));
+  roots = s.roots; volume();
+  $("wait").style.display = s.running ? "grid" : "none";
+  if (s.running) {
+    const r = s.running;
+    $("wtext").textContent = `${num(r.files)} files, ${num(r.folders)} folders, ${size(r.bytes)}`;
+    $("wbar").style.width = (r.fraction == null ? 100 : r.fraction * 100) + "%";
+  } else if (s.error) say(s.error);
+  if (s.scanned && s.data !== st.data) {
+    st.data = s.data; st.root = s.scanned.root;
+    const i = s.scanned.info;
+    $("summary").textContent = `${st.root.path}: ${size(st.root.alloc)} on disk, ${num(st.root.files)} files, ${num(st.root.folders)} folders in ${i.seconds.toFixed(2)} s (${i.methods.join(", ")})` + (i.unreadable ? `, ${num(i.unreadable)} folders not readable` : "");
+    st.open = new Map([[0, null]]); st.zoom = 0; st.selected = null;
+    await Promise.all([reload(), drawTypes(), drawMap()]);
+  }
+  timer = setTimeout(poll, s.running ? 250 : 15000);
+});
+let sizing;
+new ResizeObserver(() => { clearTimeout(sizing); sizing = setTimeout(guard(async () => { if (st.root) await drawMap(); }), 150); }).observe($("map"));
+poll();
+</script>
+</body>
+</html>

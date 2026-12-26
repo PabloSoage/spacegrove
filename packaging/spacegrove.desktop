@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SpaceGrove
+GenericName=Disk Space Analyzer
+Comment=See what takes the space of your disks
+Exec=spacegrove gui %F
+Icon=spacegrove
+Terminal=false
+Categories=System;Filesystem;Utility;
+MimeType=inode/directory;
+Keywords=disk;space;usage;size;treemap;duplicates;clean;

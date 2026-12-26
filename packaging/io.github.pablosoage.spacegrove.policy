@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>SpaceGrove</vendor>
+  <vendor_url>https://github.com/PabloSoage/spacegrove</vendor_url>
+  <action id="io.github.pablosoage.spacegrove.scan">
+    <description>Scan disk space as administrator</description>
+    <message>SpaceGrove needs administrator rights to see every folder.</message>
+    <icon_name>drive-harddisk</icon_name>
+    <!-- The password is asked every time: the program can also write its lists to files. -->
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/spacegrove</annotate>
+  </action>
+</policyconfig>

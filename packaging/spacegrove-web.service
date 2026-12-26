@@ -1,0 +1,25 @@
+[Unit]
+Description=SpaceGrove web interface (disk space analyzer)
+Documentation=https://github.com/PabloSoage/spacegrove
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Listens on localhost only. To reach it from other machines, override with
+# `systemctl edit spacegrove-web` and set --bind 0.0.0.0:8087 plus SPACEGROVE_TOKEN.
+ExecStart=/usr/bin/spacegrove web --bind 127.0.0.1:8087
+Environment=SPACEGROVE_TOKEN=
+Restart=on-failure
+# Root that can read everything and write nothing: one capability to pass over the permissions
+# of folders, the other for the btrfs tree search. For --allow-delete, override
+# CapabilityBoundingSet (CAP_DAC_OVERRIDE CAP_FOWNER) and ProtectSystem.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

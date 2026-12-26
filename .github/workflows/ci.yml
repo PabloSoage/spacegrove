@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --all-targets
+      - run: cargo test --no-default-features
+
+  # The raw readers against the folder walk and du, on real file systems in loop devices.
+  file-systems:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target x86_64-unknown-linux-musl --no-default-features --features web
+      - run: sudo apt-get install -y btrfs-progs ntfs-3g
+      - run: sudo bash tools/check_linux.sh "$PWD/target/x86_64-unknown-linux-musl/release/spacegrove"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spacegrove-x86_64-linux-musl-headless
+          path: target/x86_64-unknown-linux-musl/release/spacegrove
+
+  # As administrator, which is what the runners are: the MFT against the folder walk.
+  mft:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: pwsh tools/check_windows.ps1 target/release/spacegrove.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spacegrove-x86_64-windows
+          path: target/release/spacegrove.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: bash tools/check_macos.sh target/release/spacegrove
+      - run: cargo build --release --target x86_64-apple-darwin
+      - run: |
+          lipo -create -output spacegrove \
+            target/release/spacegrove target/x86_64-apple-darwin/release/spacegrove
+          codesign --force --sign - spacegrove
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spacegrove-macos-universal
+          path: spacegrove
