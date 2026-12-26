@@ -103,11 +103,11 @@ pub fn trash(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The freedesktop.org trash. Only for files on the same file system as the home folder, or
-/// through `gio`, which handles the other volumes.
+/// The freedesktop.org trash: `gio` when the desktop has it, else by hand. Files go to the trash
+/// of the home folder, or to the one of their own volume; they are never copied.
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn trash(path: &Path) -> Result<()> {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     check(path)?;
     let gio = Command::new("gio")
         .args(["trash", "--"])
@@ -119,18 +119,50 @@ pub fn trash(path: &Path) -> Result<()> {
     if gio.is_ok_and(|s| s.success()) {
         return Ok(());
     }
-    let base = std::env::var_os("XDG_DATA_HOME")
+    let home = std::env::var_os("XDG_DATA_HOME")
         .filter(|v| !v.is_empty())
         .map(std::path::PathBuf::from)
         .or_else(|| Some(Path::new(&std::env::var_os("HOME")?).join(".local/share")))
-        .context("no home folder")?
-        .join("Trash");
+        .map(|p| p.join("Trash"));
+    let name = path.file_name().context("no name")?;
+    let parent = path.parent().context("no folder")?.canonicalize()?;
+    let path = parent.join(name);
+    let dev = parent.metadata()?.dev();
+    if let Some(home) = home {
+        std::fs::create_dir_all(&home)?;
+        if home.metadata()?.dev() == dev {
+            return put_in(&home, &path, &path);
+        }
+    }
+    let top = parent
+        .ancestors()
+        .take_while(|p| p.metadata().is_ok_and(|m| m.dev() == dev))
+        .last()
+        .context("no volume")?;
+    let uid = unsafe { libc::getuid() };
+    let base = top.join(format!(".Trash-{uid}"));
+    let made = std::fs::DirBuilder::new().mode(0o700).create(&base);
+    // Someone else could have left a folder or a link of that name.
+    let ours = base
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_dir() && m.uid() == uid);
+    if !ours {
+        let why = made.err().map_or(String::new(), |e| format!(" ({e})"));
+        bail!("this volume has no usable trash{why}; delete it permanently instead");
+    }
+    put_in(&base, &path, path.strip_prefix(top)?)
+}
+
+/// Moves `path` into the trash folder `base`, noting that it was at `origin`.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn put_in(base: &Path, path: &Path, origin: &Path) -> Result<()> {
+    use std::os::unix::ffi::OsStrExt;
     let (files, info) = (base.join("files"), base.join("info"));
     std::fs::create_dir_all(&files)?;
     std::fs::create_dir_all(&info)?;
     let name = path.file_name().context("no name")?.to_owned();
     let mut encoded = String::new();
-    for &b in path.as_os_str().as_bytes() {
+    for &b in origin.as_os_str().as_bytes() {
         if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
             encoded.push(b as char);
         } else {

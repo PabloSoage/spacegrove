@@ -17,9 +17,9 @@ fails=0
 check() { # folder
     line=$("$bin" export "$1" -o - 2>/dev/null | sed -n 2p)
     ours=$(echo "$line" | cut -d, -f2,3,6,7)
-    files=$(find "$1" -x ! -type d | wc -l | tr -d ' ')
-    folders=$(($(find "$1" -x -type d | wc -l) - 1))
-    size=$(find "$1" -x ! -type d -print0 | xargs -0 stat -f %z | paste -sd+ - | bc)
+    files=$(find -x "$1" ! -type d | wc -l | tr -d ' ')
+    folders=$(($(find -x "$1" -type d | wc -l) - 1))
+    size=$(find -x "$1" ! -type d -print0 | xargs -0 stat -f %z | paste -sd+ - | bc)
     alloc=$(($(du -sxk "$1" | cut -f1) * 1024))
     echo "$1: ours=$ours system=$size,$alloc,$files,$folders"
     [ "$ours" = "$size,$alloc,$files,$folders" ] || fails=$((fails + 1))

@@ -125,6 +125,20 @@ fn without_nested(paths: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
+/// `C:\PROGRA~1` is `C:\Program Files`: the file table is searched by the long names.
+#[cfg(windows)]
+fn long_name(p: &Path) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
+    if !p.as_os_str().as_encoded_bytes().contains(&b'~') {
+        return None;
+    }
+    let from = walk::verbatim(p);
+    let mut to = vec![0u16; 32768];
+    let n = unsafe { GetLongPathNameW(from.as_ptr(), to.as_mut_ptr(), to.len() as u32) } as usize;
+    (n > 0 && n < to.len()).then(|| std::ffi::OsString::from_wide(&to[..n]).into())
+}
+
 /// Absolute path without `.`, `..` or the `\\?\` prefix; `C:` means the whole drive.
 pub fn absolute(p: &Path) -> PathBuf {
     #[cfg(windows)]
@@ -138,6 +152,7 @@ pub fn absolute(p: &Path) -> PathBuf {
             return PathBuf::from(s);
         }
         let full = std::path::absolute(s).unwrap_or_else(|_| p.to_path_buf());
+        let full = long_name(&full).unwrap_or(full);
         let f = full.to_string_lossy();
         let f = match f.strip_prefix(r"\\?\UNC\") {
             Some(rest) => format!(r"\\{rest}"),
@@ -348,5 +363,22 @@ impl Excluder {
                 let p = path();
                 self.paths.iter().any(|r| r.is_match(&p))
             })
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_paths() {
+        let long = std::env::var("ProgramFiles").unwrap();
+        // Volumes can have short names turned off.
+        if Path::new(r"C:\PROGRA~1").exists() {
+            assert_eq!(absolute(Path::new(r"C:\PROGRA~1\")), Path::new(&long));
+        }
+        assert_eq!(absolute(Path::new("c:")), Path::new(r"C:\"));
+        assert_eq!(absolute(Path::new(r"\\?\C:\a\")), Path::new(r"C:\a"));
+        assert_eq!(absolute(Path::new(r"C:\no~such")), Path::new(r"C:\no~such"));
     }
 }

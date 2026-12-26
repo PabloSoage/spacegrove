@@ -265,6 +265,14 @@ mod mounts {
                 c.ok()
             };
             let rotational = block(&device).is_some_and(|b| {
+                // Virtual disks say that they spin, whatever is below.
+                let virtual_disk = [b.join("device/model"), b.join("../device/model")]
+                    .iter()
+                    .find_map(|p| std::fs::read_to_string(p).ok())
+                    .is_some_and(|s| ["Virtual", "QEMU", "VBOX"].iter().any(|v| s.contains(v)));
+                if virtual_disk {
+                    return false;
+                }
                 [b.join("queue/rotational"), b.join("../queue/rotational")]
                     .iter()
                     .find_map(|p| std::fs::read_to_string(p).ok())
