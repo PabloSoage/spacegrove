@@ -304,12 +304,16 @@ fn open(dev: &Device) -> Result<Mft<'_>> {
     Ok(mft)
 }
 
+/// What gives away a packed file.
+const PACKED: u32 = attr::SPARSE | attr::REPARSE;
+
 /// What an extension record adds to its base record.
 struct Ext {
     base: u32,
     size: u64,
     alloc: u64,
     link: bool,
+    packed: bool,
 }
 
 #[derive(Default)]
@@ -338,6 +342,8 @@ fn parse(rec: &[u8], n: u32, out: &mut Rec, part: &mut Part, name: &mut Vec<u8>)
         mtime: NO_TIME,
         ..Default::default()
     };
+    // Packed by Windows (CompactOS), which hides from programs how the file is kept.
+    let mut packed = false;
     for a in attrs(rec) {
         match a.kind {
             STANDARD_INFORMATION => {
@@ -382,10 +388,7 @@ fn parse(rec: &[u8], n: u32, out: &mut Rec, part: &mut Part, name: &mut Vec<u8>)
                 if tag & 0x2000_0000 != 0 {
                     r.flags |= LINK;
                 }
-                // Files packed by Windows (CompactOS): it hides from programs how they are kept.
-                if tag == 0x8000_0017 {
-                    r.attrs &= !(attr::SPARSE | attr::REPARSE);
-                }
+                packed |= tag == 0x8000_0017;
             }
             _ if a.nonresident() => part.metadata += a.sizes().map_or(0, |s| s.1),
             _ => {}
@@ -395,13 +398,17 @@ fn parse(rec: &[u8], n: u32, out: &mut Rec, part: &mut Part, name: &mut Vec<u8>)
         if r.flags & DIR != 0 {
             r.attrs |= attr::DIRECTORY;
         }
+        if packed {
+            r.attrs &= !PACKED;
+        }
         *out = r;
-    } else if r.size > 0 || r.alloc > 0 || r.flags & LINK != 0 {
+    } else if r.size > 0 || r.alloc > 0 || r.flags & LINK != 0 || packed {
         part.ext.push(Ext {
             base,
             size: r.size,
             alloc: r.alloc,
             link: r.flags & LINK != 0,
+            packed,
         });
     }
 }
@@ -483,6 +490,9 @@ pub fn scan(dev: &Device, root_name: &[u8], progress: &Progress) -> Result<Tree>
                 r.alloc += e.alloc;
                 if e.link {
                     r.flags |= LINK;
+                }
+                if e.packed {
+                    r.attrs &= !PACKED;
                 }
             }
         }
