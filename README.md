@@ -48,15 +48,18 @@ Written in Rust, for Linux, Windows and macOS. One engine, four front ends:
 |---|---|---|---|
 | Ryzen 9 9950X3D, NVMe, Windows 11 | 598,000 files on NTFS, as a normal user: scan | **0.65 s** | |
 | | the same, with the CSV written | **2.0-2.4 s** | 2.9-3.7 s |
+| | 2.5 million files and folders, the whole of `C:`, as administrator: MFT | **1.5 s** (1.75 s the first time) | |
+| | the same, with the CSV written (450 MB) | 5.4-6.4 s | 5.4-6.3 s |
 | The same PC, WSL 2 | 2.6 million files and folders on ext4 | **0.9 s** | |
 | GitHub's Windows runner | 1.26 million files, the whole of `C:`, as administrator: MFT | **4.8 s** (listing folders: 191 s) | |
 | NAS, 4 cores, hard disks | 792,000 files, 10 TB on btrfs, as root | **0.8 s** (3.7 s the first time) | |
 
 Measured with the files' metadata already in memory, except where it says otherwise; the first
 scan after a restart depends on the disk. The PC was also doing other things, for both
-programs alike. In that Windows folder both programs list the same files with the same sizes;
-the space on disk differs because WizTree, without administrator rights, counts hard links more
-than once.
+programs alike. On the whole of `C:` both programs give the same 2,080,126 files and 445,217
+folders, with the same sizes and space on disk, except for 5 files that were being written.
+Without administrator rights the space on disk differs, because WizTree then counts hard links
+more than once.
 
 ## Install
 
