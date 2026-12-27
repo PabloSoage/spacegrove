@@ -54,6 +54,7 @@ Written in Rust, for Linux, Windows and macOS. One engine, four front ends:
 | GitHub's Windows runner | 1.26 million files, the whole of `C:`, as administrator: MFT | **4.8 s** (listing folders: 191 s) | |
 | NAS, 4 cores, hard disks | 792,000 files, 10 TB on btrfs, as root | **0.8 s** (3.7 s the first time) | |
 | Raspberry Pi 3 A+, 512 MB, SD card | 104,000 files, the whole system on ext4, as root: inode tables | **7-10 s** (listing folders: 52 s) | |
+| Raspberry Pi 3 B, 1 TB USB hard disk | 46,000 files on NTFS, as root, nothing in memory: MFT | **2.3 s** (listing folders: 30 s) | |
 
 Measured with the files' metadata already in memory, except where it says otherwise; the first
 scan after a restart depends on the disk. The PC was also doing other things, for both
@@ -93,7 +94,7 @@ Anywhere else, `cargo build --release`. Without the window:
 
 | File system | With privileges | Without |
 |---|---|---|
-| NTFS on Windows | the Master File Table, in parallel | `GetFileInformationByHandleEx`, one call per batch of files |
+| NTFS on Windows | the Master File Table, in parallel, skipping its free stretches | `GetFileInformationByHandleEx`, one call per batch of files |
 | ext2, ext3, ext4 | the inode tables, skipping free inodes by the bitmaps (hard disks and SD cards; on SSDs listing folders is as fast) | `getdents64` + `statx` |
 | btrfs | the `TREE_SEARCH_V2` ioctl over every subvolume | the same as ext4 |
 | APFS, HFS+ | `getattrlistbulk`, no privileges needed | the same |

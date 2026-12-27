@@ -19,6 +19,8 @@ use super::Progress;
 use crate::tree::{attr, push_wtf8, Extra, Tree, DIR, LINK, NO_TIME};
 
 const CHUNK: u64 = 4 << 20;
+/// Free stretches of the MFT shorter than this are read all the same: jumping costs as much.
+const GAP: usize = 256 << 10;
 const REC_ROOT: u32 = 5;
 const REC_BADCLUS: u32 = 8;
 
@@ -26,6 +28,7 @@ const STANDARD_INFORMATION: u32 = 0x10;
 const ATTRIBUTE_LIST: u32 = 0x20;
 const FILE_NAME: u32 = 0x30;
 const DATA: u32 = 0x80;
+const BITMAP: u32 = 0xB0;
 const REPARSE_POINT: u32 = 0xC0;
 
 /// Part of a stream: `len` bytes at `off` of the device; `None` is a hole.
@@ -42,6 +45,8 @@ struct Mft<'a> {
     size: u64,
     record: usize,
     sector: usize,
+    /// One bit per record in use. Empty when it is not known; then everything is read.
+    used: Vec<u8>,
 }
 
 impl Mft<'_> {
@@ -75,6 +80,25 @@ impl Mft<'_> {
         self.read(n * self.record as u64, &mut buf)?;
         ensure!(fixup(&mut buf, self.sector), "MFT record {n} is damaged");
         Ok(buf)
+    }
+
+    /// The parts of records `first..first + n` with something in use, as ranges from `first`.
+    fn spans(&self, first: usize, n: usize) -> Vec<std::ops::Range<usize>> {
+        let used = |r: usize| self.used.get(r / 8).is_none_or(|b| b >> (r % 8) & 1 != 0);
+        let gap = (GAP / self.record).max(1);
+        let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+        for i in (0..n).filter(|i| used(first + i)) {
+            match out.last_mut() {
+                Some(s) if i - s.end < gap => s.end = i + 1,
+                _ => out.push(i..i + 1),
+            }
+        }
+        // Whole blocks of 4 KB: volumes on Windows only read whole sectors.
+        let block = (4096 / self.record).max(1);
+        for s in &mut out {
+            *s = s.start / block * block..s.end.next_multiple_of(block).min(n);
+        }
+        out
     }
 
     fn mapped(&self) -> u64 {
@@ -214,6 +238,7 @@ fn open(dev: &Device) -> Result<Mft<'_>> {
             size,
             record,
             sector: 512,
+            used: Vec::new(),
         });
     }
     ensure!(boot[3..11] == *b"NTFS    ", "not an NTFS volume");
@@ -242,6 +267,7 @@ fn open(dev: &Device) -> Result<Mft<'_>> {
         size: 0,
         record,
         sector: 512,
+        used: Vec::new(),
     };
 
     // Record 0 describes the MFT itself.
@@ -250,7 +276,11 @@ fn open(dev: &Device) -> Result<Mft<'_>> {
         .context("cannot read the start of the MFT")?;
     let mut runs = Vec::new();
     let mut list = Vec::new();
+    let mut used = Vec::new();
     for a in attrs(&zero) {
+        if a.kind == BITMAP {
+            used = bitmap(dev, &a, cluster);
+        }
         if a.kind == DATA && a.name().is_empty() {
             mft.size = u64_at(a.body, 0x30);
             runs = a.runs(cluster);
@@ -301,7 +331,31 @@ fn open(dev: &Device) -> Result<Mft<'_>> {
         }
     }
     ensure!(mft.size <= mft.mapped(), "part of the MFT is missing");
+    mft.used = used;
     Ok(mft)
+}
+
+/// The map of records in use, or nothing when it cannot be trusted whole.
+fn bitmap(dev: &Device, a: &Attr, cluster: u64) -> Vec<u8> {
+    let len = u64_at(a.body, 0x30) as usize;
+    // One bit per record, and there are at most 2^32.
+    if !a.nonresident() || a.first_vcn() != 0 || len > 512 << 20 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for r in a.runs(cluster) {
+        if out.len() >= len || r.len > 1 << 30 {
+            break;
+        }
+        let mut buf = vec![0; r.len as usize];
+        if r.off.is_none_or(|off| dev.read_at(off, &mut buf).is_err()) {
+            return Vec::new();
+        }
+        out.extend(buf);
+    }
+    // Records past the end of the map count as used.
+    out.truncate(len);
+    out
 }
 
 /// What gives away a packed file.
@@ -444,24 +498,28 @@ pub fn scan(dev: &Device, root_name: &[u8], progress: &Progress) -> Result<Tree>
                 let first = c * per;
                 let mut part = Part::default();
                 let base = first as u64 * mft.record as u64;
-                let ok = mft.read(base, &mut buf[..len]).is_ok();
                 let (mut files, mut folders, mut bytes) = (0, 0, 0);
-                for (i, rec) in buf[..len].chunks_exact_mut(mft.record).enumerate() {
-                    let n = (first + i) as u32;
-                    // A damaged region costs its records, not the whole scan.
-                    if !ok && mft.read(base + (i * mft.record) as u64, rec).is_err() {
-                        continue;
-                    }
-                    if !fixup(rec, mft.sector) {
-                        continue;
-                    }
-                    parse(rec, n, &mut out[i], &mut part, &mut name);
-                    let r = &out[i];
-                    if r.flags & DIR != 0 {
-                        folders += 1;
-                    } else if r.flags & USED != 0 {
-                        files += 1;
-                        bytes += r.alloc;
+                for span in mft.spans(first, out.len()) {
+                    let at = base + (span.start * mft.record) as u64;
+                    let buf = &mut buf[..span.len() * mft.record];
+                    let ok = mft.read(at, buf).is_ok();
+                    for (j, rec) in buf.chunks_exact_mut(mft.record).enumerate() {
+                        // A damaged region costs its records, not the whole scan.
+                        if !ok && mft.read(at + (j * mft.record) as u64, rec).is_err() {
+                            continue;
+                        }
+                        if !fixup(rec, mft.sector) {
+                            continue;
+                        }
+                        let i = span.start + j;
+                        parse(rec, (first + i) as u32, &mut out[i], &mut part, &mut name);
+                        let r = &out[i];
+                        if r.flags & DIR != 0 {
+                            folders += 1;
+                        } else if r.flags & USED != 0 {
+                            files += 1;
+                            bytes += r.alloc;
+                        }
                     }
                 }
                 progress.files.fetch_add(files, Relaxed);
@@ -538,4 +596,39 @@ pub fn dump(dev: &Device, out: &mut dyn Write, progress: &Progress) -> Result<u6
         progress.done.fetch_add(n as u64, Relaxed);
     }
     Ok(at)
+}
+
+#[cfg(test)]
+#[allow(clippy::single_range_in_vec_init)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn free_stretches_are_skipped() {
+        let path = std::env::temp_dir().join(format!("spacegrove-spans-{}", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        let dev = Device::open(&path, false).unwrap();
+        let mut mft = Mft {
+            dev: &dev,
+            runs: Vec::new(),
+            size: 0,
+            record: 1024,
+            sector: 512,
+            used: Vec::new(),
+        };
+        // Without a map, everything.
+        assert_eq!(mft.spans(0, 4096), [0..4096]);
+        mft.used = vec![0; 1024];
+        assert!(mft.spans(0, 4096).is_empty());
+        for r in [5, 100, 1001, 8191] {
+            mft.used[r / 8] |= 1 << (r % 8);
+        }
+        // A short gap is read, a long one is not, and the ends are whole blocks.
+        assert_eq!(mft.spans(0, 4096), [4..104, 1000..1004]);
+        assert_eq!(mft.spans(4096, 4096), [4092..4096]);
+        // Records after the end of the map count as used.
+        assert_eq!(mft.spans(8192, 10), [0..10]);
+        drop(dev);
+        std::fs::remove_file(path).unwrap();
+    }
 }

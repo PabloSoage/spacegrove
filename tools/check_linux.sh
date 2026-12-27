@@ -28,6 +28,11 @@ populate() {
     for i in $(seq 1 40); do head -c $((i * 7000)) /dev/urandom >"$mnt/a/r$i.bin"; done
     rm "$mnt/a/r7.bin"
     chmod 400 "$mnt/a/r8.bin"
+    # A long stretch of deleted files, with something after it.
+    mkdir "$mnt/deleted"
+    (cd "$mnt/deleted" && seq -f '%06g' 1 5000 | xargs touch)
+    printf after >"$mnt/a/after"
+    rm -r "$mnt/deleted"
 }
 
 list() { # method, out
