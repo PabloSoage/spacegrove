@@ -45,6 +45,23 @@ jobs:
           name: spacegrove-x86_64-linux-musl-headless
           path: target/x86_64-unknown-linux-musl/release/spacegrove
 
+  # The same on 64-bit ARM: Raspberry Pi and ARM servers.
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get install -y musl-tools btrfs-progs ntfs-3g
+      - run: cargo build --release --target aarch64-unknown-linux-musl --no-default-features --features web
+      - run: sudo bash tools/check_linux.sh "$PWD/target/aarch64-unknown-linux-musl/release/spacegrove"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spacegrove-aarch64-linux-musl-headless
+          path: target/aarch64-unknown-linux-musl/release/spacegrove
+
   # On an old system, so that the binary runs on newer ones too.
   linux-packages:
     runs-on: ubuntu-22.04
@@ -62,6 +79,26 @@ jobs:
           path: |
             target/release/spacegrove
             target/debian/*.deb
+
+  # The package on a system that did not build it: the window, and its administrator button with the
+  # password typed in the dialog.
+  linux-desktop:
+    needs: linux-packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: spacegrove-x86_64-linux-gnu
+          path: dl
+      - run: sudo apt-get update && sudo apt-get install -y ./dl/debian/*.deb
+      - run: sudo apt-get install -y xvfb openbox xdotool imagemagick lxpolkit at-spi2-core gir1.2-atspi-2.0 python3-gi dbus-x11
+      - run: sudo bash tools/check_pkexec.sh /usr/bin/spacegrove out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: out
 
   # As administrator, which is what the runners are: the MFT against the folder walk.
   mft:
@@ -96,3 +133,23 @@ jobs:
         with:
           name: spacegrove-macos-universal
           path: spacegrove
+
+  # The window of the final binary, on Apple silicon and on Intel.
+  macos-window:
+    needs: macos
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: spacegrove-macos-universal
+      - run: chmod +x spacegrove && bash tools/check_macos_window.sh ./spacegrove out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: out

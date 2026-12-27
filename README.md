@@ -53,6 +53,7 @@ Written in Rust, for Linux, Windows and macOS. One engine, four front ends:
 | The same PC, WSL 2 | 2.6 million files and folders on ext4 | **0.9 s** | |
 | GitHub's Windows runner | 1.26 million files, the whole of `C:`, as administrator: MFT | **4.8 s** (listing folders: 191 s) | |
 | NAS, 4 cores, hard disks | 792,000 files, 10 TB on btrfs, as root | **0.8 s** (3.7 s the first time) | |
+| Raspberry Pi 3 A+, 512 MB, SD card | 104,000 files, the whole system on ext4, as root: inode tables | **7-10 s** (listing folders: 52 s) | |
 
 Measured with the files' metadata already in memory, except where it says otherwise; the first
 scan after a restart depends on the disk. The PC was also doing other things, for both
@@ -71,6 +72,7 @@ Prebuilt binaries are on the [releases page](https://github.com/PabloSoage/space
 | `spacegrove_*_amd64.deb` | Debian / Ubuntu package (binary, desktop entry, systemd unit, polkit policy) |
 | `spacegrove-*-x86_64-linux-gnu` | Linux, all four front ends (glibc 2.35+: Ubuntu 22.04, Debian 12 and later) |
 | `spacegrove-*-x86_64-linux-musl-headless` | Linux, static, terminal + web only: runs on any distribution or NAS |
+| `spacegrove-*-aarch64-linux-musl-headless` | The same for 64-bit ARM: Raspberry Pi, ARM servers |
 | `spacegrove-*-macos-universal` | macOS, Apple silicon and Intel, all four front ends |
 
 The macOS binary is not notarized: `xattr -d com.apple.quarantine spacegrove-*` lets it run.
@@ -92,7 +94,7 @@ Anywhere else, `cargo build --release`. Without the window:
 | File system | With privileges | Without |
 |---|---|---|
 | NTFS on Windows | the Master File Table, in parallel | `GetFileInformationByHandleEx`, one call per batch of files |
-| ext2, ext3, ext4 | the inode tables, skipping free inodes by the bitmaps (hard disks; on SSDs listing folders is as fast) | `getdents64` + `statx` |
+| ext2, ext3, ext4 | the inode tables, skipping free inodes by the bitmaps (hard disks and SD cards; on SSDs listing folders is as fast) | `getdents64` + `statx` |
 | btrfs | the `TREE_SEARCH_V2` ioctl over every subvolume | the same as ext4 |
 | APFS, HFS+ | `getattrlistbulk`, no privileges needed | the same |
 | Anything else (XFS, ZFS, network...) | listing folders | listing folders |
@@ -185,8 +187,10 @@ deleted from the page unless you start it with `--allow-delete`, which requires 
 `tools/check_linux.sh` makes ext2, ext4, btrfs and NTFS images with sparse, resident,
 compressed and hard-linked files, and compares every item of the direct readers with the
 folder walk, and the totals with `du`. `tools/check_windows.ps1` does the same with the MFT and
-`tools/check_macos.sh` with `du` and `find`. All three run in CI. `tools/compare_csv.py`
-compares two exports item by item.
+`tools/check_macos.sh` with `du` and `find`. `tools/check_pkexec.sh` presses the administrator button in a real
+Linux session and types the password, and `tools/check_macos_window.sh` opens and reads the window
+on both kinds of Mac. All of them run in CI. `tools/compare_csv.py` compares two exports item by
+item.
 
 ## Support
 

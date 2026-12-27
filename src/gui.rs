@@ -245,6 +245,7 @@ impl App {
             if self.busy() {
                 return;
             }
+            self.message = None;
             let (tx, rx) = mpsc::channel();
             let c = ctx.clone();
             self.scanned = vec![path.clone()];
@@ -1588,6 +1589,10 @@ fn pkexec_scan(path: &Path) -> Result<Scan> {
         .output()
         .map_err(|e| anyhow::anyhow!("pkexec is not available ({e}); run it with sudo"))?;
     let errors = String::from_utf8_lossy(&out.stderr);
+    // pkexec's own answers, which would talk about reported incidents.
+    if out.status.code() == Some(126) || errors.contains("Not authorized") {
+        anyhow::bail!("Administrator access was not given; nothing has changed");
+    }
     anyhow::ensure!(
         out.status.success(),
         "{}",

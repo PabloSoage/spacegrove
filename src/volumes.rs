@@ -18,7 +18,7 @@ pub struct Volume {
     pub used: u64,
     pub removable: bool,
     pub network: bool,
-    /// Spinning disk, when the system says so.
+    /// Seeks are expensive: hard disks, and SD cards.
     pub rotational: bool,
     /// The mount shows the file system from its top folder, not a part of it (bind mount).
     pub whole_fs: bool,
@@ -265,6 +265,12 @@ mod mounts {
                 c.ok()
             };
             let rotational = block(&device).is_some_and(|b| {
+                // SD cards and eMMC do not spin, but they read small scattered blocks as slowly.
+                if b.file_name()
+                    .is_some_and(|n| n.as_encoded_bytes().starts_with(b"mmcblk"))
+                {
+                    return true;
+                }
                 // Virtual disks say that they spin, whatever is below.
                 let virtual_disk = [b.join("device/model"), b.join("../device/model")]
                     .iter()

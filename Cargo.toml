@@ -1,6 +1,6 @@
 [package]
 name = "spacegrove"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.88"
 description = "Very fast disk space analyzer for Linux, Windows and macOS: terminal UI, CLI, desktop window and web interface"
@@ -79,6 +79,9 @@ incremental = true
 maintainer = "Pablo Soage <p.soage@udc.es>"
 section = "utils"
 depends = "$auto"
+# Loaded by the window when it opens, so they are not seen in the binary. Servers can skip them with
+# --no-install-recommends.
+recommends = "libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libegl1, libgl1, libgl1-mesa-dri, pkexec | policykit-1"
 assets = [
     ["target/release/spacegrove", "usr/bin/", "755"],
     ["packaging/spacegrove.desktop", "usr/share/applications/", "644"],
